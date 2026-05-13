@@ -64,6 +64,14 @@ export default function Navbar() {
                   >
                     My Account
                   </Link>
+                  <Link
+                    href="/wishlist"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="block px-4 py-3 text-xs tracking-[0.15em] uppercase text-charcoal/70 hover:text-gold hover:bg-cream transition-colors"
+                  >
+                    Wishlist
+                  </Link>
+                  <div className="border-t border-charcoal/8 my-1" />
                   <button
                     onClick={() => { setUserMenuOpen(false); signOut({ callbackUrl: '/' }); }}
                     className="w-full text-left px-4 py-3 text-xs tracking-[0.15em] uppercase text-charcoal/70 hover:text-gold hover:bg-cream transition-colors"

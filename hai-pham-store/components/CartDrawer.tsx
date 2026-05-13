@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Image from 'next/image';
 import { useCartStore, cartTotal } from '@/lib/cart';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
@@ -89,11 +90,14 @@ export default function CartDrawer() {
             <ul className="divide-y divide-charcoal/8">
               {items.map((item) => (
                 <li key={item.id} className="flex gap-4 py-5">
-                  {/* Colour swatch */}
-                  <div
-                    className="w-16 h-20 shrink-0 rounded-sm"
-                    style={{ backgroundColor: item.placeholderColor }}
-                  />
+                  {/* Product image */}
+                  <div className="w-16 h-20 shrink-0 relative overflow-hidden rounded-sm bg-charcoal/10">
+                    {item.image ? (
+                      <Image src={item.image} alt={item.name} fill className="object-cover" sizes="64px" />
+                    ) : (
+                      <div className="w-full h-full" style={{ backgroundColor: item.placeholderColor }} />
+                    )}
+                  </div>
                   <div className="flex-1 min-w-0">
                     <p className="font-serif text-sm text-charcoal truncate">{item.name}</p>
                     <p className="text-xs text-charcoal/40 mb-3">{item.category}</p>

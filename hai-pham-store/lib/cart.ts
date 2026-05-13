@@ -7,6 +7,7 @@ export type CartItem = {
   name: string;
   category: string;
   price: number;
+  image: string;
   placeholderColor: string;
   quantity: number;
 };
@@ -42,6 +43,7 @@ export const useCartStore = create<CartStore>()(
                   name: product.name,
                   category: product.category,
                   price: product.price,
+                  image: product.image,
                   placeholderColor: product.placeholderColor,
                   quantity: 1,
                 },

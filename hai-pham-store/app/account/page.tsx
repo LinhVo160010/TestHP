@@ -2,6 +2,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { redirect } from 'next/navigation';
+import Link from 'next/link';
 
 const TIER_CONFIG = {
   bronze: {
@@ -33,28 +34,53 @@ const TIER_CONFIG = {
   },
 } as const;
 
+type OrderItem = {
+  product_name: string;
+  quantity: number;
+  price_cents: number;
+};
+
+type Order = {
+  id: string;
+  status: string;
+  total_cents: number;
+  created_at: string;
+  order_items: OrderItem[];
+};
+
 export default async function AccountPage() {
   const session = await getServerSession(authOptions);
   if (!session) redirect('/auth/login');
 
   const supabase = getSupabaseAdmin();
-  const { data: user, error: userError } = await supabase
-    .from('users')
-    .select('name, email, membership_tier, points, created_at')
-    .eq('id', session.user.id)
-    .single();
 
-  if (userError && !user) {
-    throw new Error('Unable to load account data. Please try again later.');
-  }
+  const [{ data: user }, { data: orders }] = await Promise.all([
+    supabase
+      .from('users')
+      .select('name, email, membership_tier, points, created_at')
+      .eq('id', session.user.id)
+      .single(),
+    supabase
+      .from('orders')
+      .select('id, status, total_cents, created_at, order_items(product_name, quantity, price_cents)')
+      .eq('user_id', session.user.id)
+      .order('created_at', { ascending: false })
+      .limit(10),
+  ]);
 
-  const tier = (user?.membership_tier ?? 'bronze') as keyof typeof TIER_CONFIG;
+  const tier = ((user?.membership_tier as string) ?? 'bronze') as keyof typeof TIER_CONFIG;
   const config = TIER_CONFIG[tier];
   const points = user?.points ?? 0;
   const progress = config.nextPoints ? Math.min((points / config.nextPoints) * 100, 100) : 100;
   const memberSince = user?.created_at
     ? new Date(user.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'long' })
     : '';
+
+  const statusColor = (status: string) => {
+    if (status === 'paid') return 'text-green-600 bg-green-50';
+    if (status === 'cancelled') return 'text-red-500 bg-red-50';
+    return 'text-amber-600 bg-amber-50';
+  };
 
   return (
     <div className="max-w-5xl mx-auto px-6 py-16">
@@ -81,6 +107,14 @@ export default async function AccountPage() {
                 <p className="font-serif text-charcoal">{user?.name}</p>
                 <p className="text-charcoal/40 text-xs mt-0.5">{user?.email}</p>
               </div>
+            </div>
+            <div className="flex gap-3">
+              <Link
+                href="/wishlist"
+                className="flex-1 text-center text-xs tracking-[0.15em] uppercase border border-charcoal/15 py-2 text-charcoal/60 hover:border-gold hover:text-gold transition-colors"
+              >
+                Wishlist
+              </Link>
             </div>
           </div>
 
@@ -109,9 +143,36 @@ export default async function AccountPage() {
               <p className="text-xs text-gold tracking-wide">You have reached the highest tier.</p>
             )}
           </div>
+
+          {/* Tier overview */}
+          <div className="bg-white p-6 shadow-sm">
+            <p className="text-xs tracking-[0.2em] uppercase text-charcoal/40 mb-5">Membership Tiers</p>
+            <div className="space-y-3">
+              {(['bronze', 'silver', 'gold'] as const).map((t) => {
+                const tc = TIER_CONFIG[t];
+                const isActive = t === tier;
+                return (
+                  <div
+                    key={t}
+                    className={`p-3 border flex items-center justify-between ${isActive ? `${tc.border} ${tc.bg}` : 'border-charcoal/8'}`}
+                  >
+                    <div>
+                      <p className={`text-sm font-serif ${isActive ? tc.color : 'text-charcoal/30'}`}>{tc.label}</p>
+                      <p className="text-xs text-charcoal/30">
+                        {t === 'bronze' ? '0' : t === 'silver' ? '500' : '1,500'}+ pts
+                      </p>
+                    </div>
+                    {isActive && (
+                      <span className="text-xs tracking-widest uppercase text-gold">Current</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
-        {/* Right: Perks + All tiers */}
+        {/* Right: Perks + Orders */}
         <div className="lg:col-span-2 space-y-6">
           {/* Current perks */}
           <div className="bg-white p-6 shadow-sm">
@@ -128,33 +189,51 @@ export default async function AccountPage() {
             </ul>
           </div>
 
-          {/* Tier overview */}
+          {/* Order history */}
           <div className="bg-white p-6 shadow-sm">
-            <p className="text-xs tracking-[0.2em] uppercase text-charcoal/40 mb-5">Membership Tiers</p>
-            <div className="grid grid-cols-3 gap-4">
-              {(['bronze', 'silver', 'gold'] as const).map((t) => {
-                const tc = TIER_CONFIG[t];
-                const isActive = t === tier;
-                return (
-                  <div
-                    key={t}
-                    className={`p-4 text-center border ${isActive ? `${tc.border} ${tc.bg}` : 'border-charcoal/8'}`}
-                  >
-                    <p className={`font-serif text-lg mb-1 ${isActive ? tc.color : 'text-charcoal/30'}`}>
-                      {tc.label}
-                    </p>
-                    <p className="text-xs text-charcoal/40">
-                      {t === 'bronze' ? '0' : t === 'silver' ? '500' : '1,500'}+ pts
-                    </p>
-                    {isActive && (
-                      <span className="inline-block mt-2 text-xs tracking-widest uppercase text-gold">
-                        Current
-                      </span>
+            <p className="text-xs tracking-[0.2em] uppercase text-charcoal/40 mb-5">Order History</p>
+            {!orders || orders.length === 0 ? (
+              <div className="text-center py-8">
+                <p className="text-charcoal/30 text-sm mb-4">You have no orders yet.</p>
+                <Link
+                  href="/products"
+                  className="text-xs tracking-[0.2em] uppercase text-gold border-b border-gold pb-0.5"
+                >
+                  Browse Collection
+                </Link>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {(orders as Order[]).map((order) => (
+                  <div key={order.id} className="border border-charcoal/8 p-4">
+                    <div className="flex items-center justify-between mb-3">
+                      <div>
+                        <p className="text-xs text-charcoal/30 font-mono">#{order.id.slice(0, 8).toUpperCase()}</p>
+                        <p className="text-xs text-charcoal/40 mt-0.5">
+                          {new Date(order.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusColor(order.status)}`}>
+                          {order.status.charAt(0).toUpperCase() + order.status.slice(1)}
+                        </span>
+                        <p className="font-serif text-charcoal">${(order.total_cents / 100).toFixed(2)}</p>
+                      </div>
+                    </div>
+                    {order.order_items?.length > 0 && (
+                      <ul className="space-y-1 border-t border-charcoal/5 pt-3">
+                        {order.order_items.map((item, i) => (
+                          <li key={i} className="flex justify-between text-xs text-charcoal/50">
+                            <span>{item.product_name} × {item.quantity}</span>
+                            <span>${((item.price_cents * item.quantity) / 100).toFixed(2)}</span>
+                          </li>
+                        ))}
+                      </ul>
                     )}
                   </div>
-                );
-              })}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
